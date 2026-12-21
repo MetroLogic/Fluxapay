@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "ts-node src/index.ts",
+    "seed": "ts-node --transpile-only prisma/seed.ts",
+    "seed:reset": "ts-node --transpile-only prisma/seed.ts --reset",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "lint": "eslint . --ext .ts",
@@ -88,5 +90,8 @@
   "license": "ISC",
   "engines": {
     "node": ">=20"
+  },
+  "prisma": {
+    "seed": "ts-node --transpile-only prisma/seed.ts"
   }
 }

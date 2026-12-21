@@ -13,6 +13,13 @@ RUN npm install && \
 # Switch to non-root user
 USER nodeuser
 
+# GET /health with Node's built-in fetch (no curl in the image). Generous start
+# period: the dev command generates the Prisma client, pushes the schema and
+# seeds first. docker-compose.yml declares the same probe so the frontend can
+# wait on `service_healthy`.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=90s --retries=5 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/health', { signal: AbortSignal.timeout(4000) }).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
 # We need wait-for script or similar for depending on postgres, but Docker compose healthchecks handle the wait.
 # We will use command from docker-compose, but we can set a default.
 CMD ["sh", "-c", "npx prisma generate && npx prisma db push --skip-generate && npm run seed && npm run dev"]
