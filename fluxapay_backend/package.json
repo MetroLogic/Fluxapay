@@ -14,6 +14,8 @@
     "validate:openapi": "ts-node scripts/validate-openapi-spec.ts",
     "generate:api-collections": "node -r ts-node/register ../scripts/generate-api-collections.ts",
     "check:api-collections": "node -r ts-node/register ../scripts/generate-api-collections.ts --check",
+    "openapi:export": "ts-node scripts/export-swagger.ts",
+    "lint:openapi": "npm run openapi:export && npx --yes @stoplight/spectral-cli@6.11.1 lint swagger.json --ruleset .spectral.yaml --fail-severity=error",
     "check:route-coverage": "ts-node scripts/check-route-coverage.ts",
     "check:route-coverage:ci": "ts-node scripts/check-route-coverage.ts --ci"
   },

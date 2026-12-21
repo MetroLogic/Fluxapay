@@ -31,7 +31,7 @@ const router = Router();
  *       content:
  *         application/json:
  *           schema:
- *             $ref: '#components/schemas/CreateRefundRequest'
+ *             $ref: '#/components/schemas/CreateRefundRequest'
  *     responses:
  *       201:
  *         description: Refund created
@@ -43,14 +43,17 @@ const router = Router();
  *     parameters:
  *       - in: query
  *         name: page
+ *         description: Page number to return (1-indexed).
  *         schema:
  *           type: integer
  *       - in: query
  *         name: limit
+ *         description: Maximum number of items to return per page.
  *         schema:
  *           type: integer
  *       - in: query
  *         name: status
+ *         description: Filter by refund status.
  *         schema:
  *           type: string
  *           enum: [pending, processing, completed, failed]
@@ -90,6 +93,7 @@ router.get(
  *     parameters:
  *       - in: path
  *         name: refund_id
+ *         description: Unique identifier of the refund.
  *         required: true
  *         schema:
  *           type: string
@@ -120,6 +124,7 @@ router.get(
  *     parameters:
  *       - in: path
  *         name: refund_id
+ *         description: Unique identifier of the refund.
  *         required: true
  *         schema:
  *           type: string
@@ -128,7 +133,7 @@ router.get(
  *       content:
  *         application/json:
  *           schema:
- *             $ref: '#components/schemas/UpdateRefundStatusRequest'
+ *             $ref: '#/components/schemas/UpdateRefundStatusRequest'
  *     responses:
  *       200:
  *         description: Refund status updated

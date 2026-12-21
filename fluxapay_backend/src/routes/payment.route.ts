@@ -156,6 +156,7 @@ router.get('/:id/stream', paymentStreamLimiter, streamPaymentStatus);
  *     parameters:
  *       - in: path
  *         name: id
+ *         description: Unique identifier of the payment.
  *         required: true
  *         schema: { type: string }
  *     responses:
@@ -173,6 +174,7 @@ router.get('/:id/stream', paymentStreamLimiter, streamPaymentStatus);
  *     parameters:
  *       - in: path
  *         name: id
+ *         description: Unique identifier of the payment.
  *         required: true
  *         schema: { type: string }
  *     responses:
@@ -190,6 +192,7 @@ router.get('/:id/stream', paymentStreamLimiter, streamPaymentStatus);
  *     parameters:
  *       - in: path
  *         name: id
+ *         description: Unique identifier of the payment.
  *         required: true
  *         schema: { type: string }
  *     responses:
@@ -232,18 +235,23 @@ router.post('/', authenticateApiKey, kycGateMiddleware, merchantApiKeyRateLimit(
  *         description: Page number for offset pagination (optional)
  *       - in: query
  *         name: status
+ *         description: Filter by payment status.
  *         schema: { type: string }
  *       - in: query
  *         name: currency
+ *         description: Filter by ISO 4217 currency code (e.g. USD, NGN).
  *         schema: { type: string }
  *       - in: query
  *         name: search
+ *         description: Case-insensitive free-text search term.
  *         schema: { type: string }
  *       - in: query
  *         name: date_from
+ *         description: Only include records created on or after this date (ISO 8601).
  *         schema: { type: string, format: date-time }
  *       - in: query
  *         name: date_to
+ *         description: Only include records created on or before this date (ISO 8601).
  *         schema: { type: string, format: date-time }
  *     responses:
  *       200:
@@ -256,7 +264,13 @@ router.post('/', authenticateApiKey, kycGateMiddleware, merchantApiKeyRateLimit(
  *                 data:
  *                   type: array
  *                   items:
- *                     $ref: '#/components/schemas/Payment'
+ *                     type: object
+ *                     properties:
+ *                       id: { type: string }
+ *                       amount: { type: number }
+ *                       currency: { type: string }
+ *                       status: { type: string }
+ *                       created_at: { type: string, format: date-time }
  *                 nextCursor:
  *                   type: string
  *                   nullable: true
@@ -298,9 +312,11 @@ router.get('/', authenticateApiKey, merchantApiKeyRateLimit(), validatePaginatio
  *         schema: { type: string }
  *       - in: query
  *         name: status
+ *         description: Filter by payment status.
  *         schema: { type: string }
  *       - in: query
  *         name: currency
+ *         description: Filter by ISO 4217 currency code (e.g. USD, NGN).
  *         schema: { type: string }
  *       - in: query
  *         name: search
@@ -308,9 +324,11 @@ router.get('/', authenticateApiKey, merchantApiKeyRateLimit(), validatePaginatio
  *         schema: { type: string }
  *       - in: query
  *         name: amount_min
+ *         description: Only include records with an amount greater than or equal to this value.
  *         schema: { type: number }
  *       - in: query
  *         name: amount_max
+ *         description: Only include records with an amount less than or equal to this value.
  *         schema: { type: number }
  *     responses:
  *       200:
@@ -341,6 +359,7 @@ router.get('/export', authenticateApiKey, merchantApiKeyRateLimit(), exportPayme
  *     parameters:
  *       - in: path
  *         name: id
+ *         description: Unique identifier of the payment.
  *         required: true
  *         schema:
  *           type: string

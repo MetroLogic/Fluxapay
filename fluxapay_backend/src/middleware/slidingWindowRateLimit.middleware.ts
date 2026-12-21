@@ -6,6 +6,7 @@ import { apiError, sendApiError } from "../helpers/apiError.helper";
 import { AuthRequest } from "../types/express";
 import { isDevEnv } from "../helpers/env.helper";
 import { getRedisClientForRateLimit } from "./rateLimit.middleware";
+import { envIpWhitelist, isIpWhitelisted } from "./ipWhitelist.util";
 
 /**
  * Lua script for atomic sliding window rate limiting in Redis.
@@ -317,6 +318,13 @@ export function createSlidingWindowRateLimiter(
   } = options;
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    // Internal services and health probes listed in RATE_LIMIT_IP_WHITELIST bypass the limiter.
+    const whitelist = envIpWhitelist();
+    if (whitelist.length > 0 && isIpWhitelisted(getTrustedClientIp(req), whitelist)) {
+      next();
+      return;
+    }
+
     const max = typeof maxOpt === "function" ? maxOpt() : maxOpt;
     const windowMs = typeof windowMsOpt === "function" ? windowMsOpt() : windowMsOpt;
     const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
@@ -341,6 +349,9 @@ export function createSlidingWindowRateLimiter(
     res.setHeader("X-RateLimit-Limit", String(max));
     res.setHeader("X-RateLimit-Remaining", String(remaining));
     res.setHeader("X-RateLimit-Window", String(windowSeconds));
+    // Unix time (seconds) at which the client can expect capacity again.
+    const resetInSeconds = allowed ? windowSeconds : Math.max(1, retryAfterSeconds);
+    res.setHeader("X-RateLimit-Reset", String(Math.ceil(Date.now() / 1000) + resetInSeconds));
 
     if (!allowed) {
       res.setHeader("Retry-After", String(retryAfterSeconds));
@@ -404,6 +415,21 @@ export function publicCheckoutRateLimit(): RequestHandler {
       return id ? `${ip}:${id}` : ip;
     },
     message: "Checkout rate limit exceeded. Please try again later.",
+  });
+}
+
+/**
+ * Public Payment Link Resolution Limiter.
+ * Protects GET /payment-links/resolve/:slug and POST /resolve/:slug/charge by IP
+ * (not by slug) so a single client cannot enumerate slugs.
+ */
+export function publicPaymentLinkRateLimit(): RequestHandler {
+  return createSlidingWindowRateLimiter({
+    keyPrefix: "payment-links:resolve",
+    max: () => parsePositiveInt(process.env.PAYMENT_LINK_RATE_MAX, 30),
+    windowMs: () => parsePositiveInt(process.env.PAYMENT_LINK_WINDOW_MS, 30_000),
+    getKey: (req) => getTrustedClientIp(req),
+    message: "Payment link rate limit exceeded. Please try again later.",
   });
 }
 
