@@ -21,6 +21,11 @@ import { AuditActionType, AuditEntityType } from "../types/audit.types";
 
 import { prisma } from "../config/prisma";
 import { invalidateApiKeyCacheForMerchant } from "../utils/apiKeyCache.util";
+import {
+  type AuditRequestContext,
+  keyPrefixForEnvironment,
+  recordApiKeyEvent,
+} from "./apiKeyAudit.service";
 
 /** Maximum active keys per merchant */
 const MAX_ACTIVE_KEYS = 5;
@@ -200,6 +205,7 @@ export class ApiKeyService {
     environment: "live" | "test",
     actor: string,
     expiryDays?: number | string,
+    context?: AuditRequestContext,
   ): Promise<CreateApiKeyResult> {
     const resolvedExpiryDays = normalizeApiKeyExpiryDays(expiryDays);
     const expiresAt = new Date(Date.now() + resolvedExpiryDays * 24 * 60 * 60 * 1000);
@@ -254,6 +260,18 @@ export class ApiKeyService {
 
     await invalidateApiKeyCacheForMerchant(merchantId);
 
+    // #1250 — append-only key audit trail (never stores the key itself)
+    await recordApiKeyEvent({
+      merchantId,
+      action: "created",
+      context: context ?? { actorId: actor, actorType: "api_key" },
+      apiKeyId: apiKey.id,
+      keyPrefix: keyPrefixForEnvironment(environment),
+      keyLastFour: lastFour,
+      environment,
+      metadata: { name },
+    });
+
     return {
       id: apiKey.id,
       name: apiKey.name,
@@ -305,6 +323,7 @@ export class ApiKeyService {
     merchantId: string,
     keyId: string,
     actor: string,
+    context?: AuditRequestContext,
   ): Promise<RotateApiKeyResult> {
     const existingKey = await (prisma as any).apiKey.findFirst({
       where: {
@@ -382,6 +401,22 @@ export class ApiKeyService {
 
     await invalidateApiKeyCacheForMerchant(merchantId);
 
+    await recordApiKeyEvent({
+      merchantId,
+      action: "rotated",
+      context: context ?? { actorId: actor, actorType: "api_key" },
+      apiKeyId: newKey.id,
+      keyPrefix: keyPrefixForEnvironment(environment),
+      keyLastFour: lastFour,
+      environment,
+      metadata: {
+        name: existingKey.name,
+        rotatedFromId: keyId,
+        previousKeyLastFour: existingKey.key_last_four,
+        previousKeyExpiresAt: previousKeyExpiresAt.toISOString(),
+      },
+    });
+
     return {
       id: newKey.id,
       name: newKey.name,
@@ -405,6 +440,7 @@ export class ApiKeyService {
     merchantId: string,
     keyId: string,
     actor: string,
+    context?: AuditRequestContext,
   ): Promise<void> {
     const apiKey = await (prisma as any).apiKey.findFirst({
       where: {
@@ -443,6 +479,17 @@ export class ApiKeyService {
     });
 
     await invalidateApiKeyCacheForMerchant(merchantId);
+
+    await recordApiKeyEvent({
+      merchantId,
+      action: "revoked",
+      context: context ?? { actorId: actor, actorType: "api_key" },
+      apiKeyId: keyId,
+      keyPrefix: keyPrefixForEnvironment(apiKey.environment),
+      keyLastFour: apiKey.key_last_four,
+      environment: apiKey.environment,
+      metadata: { name: apiKey.name },
+    });
   }
 
   /**
