@@ -90,6 +90,26 @@ describe('normalizePaymentResponse', () => {
     expect(payment.checkoutAccentColor).toBe('#3366ff');
     expect(payment.merchantName).toBe('Legacy Store');
   });
+
+  it('preserves a structured failure error for failed payments', () => {
+    const payment = normalizePaymentResponse({
+      id: 'pay_failed',
+      amount: 10,
+      currency: 'USDC',
+      address: 'GABC',
+      expiresAt: '2026-06-27T12:00:00.000Z',
+      status: 'failed',
+      error: {
+        code: 'op_underfunded',
+        message: 'The account has insufficient funds for this operation.',
+      },
+    });
+
+    expect(payment.error).toEqual({
+      code: 'op_underfunded',
+      message: 'The account has insufficient funds for this operation.',
+    });
+  });
 });
 
 describe('usePaymentStatus SSE reconnect backoff', () => {

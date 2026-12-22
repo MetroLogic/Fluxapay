@@ -16,6 +16,11 @@ export type PaymentStatus =
   | 'refunded'
   | 'partially_refunded';
 
+export interface PaymentFailureError {
+  code?: string;
+  message: string;
+}
+
 export interface Payment {
   id: string;
   amount: number;
@@ -38,6 +43,8 @@ export interface Payment {
   supportUrl?: string;
   /** Stellar transaction hash, present once the payment is confirmed on-chain. */
   transactionHash?: string;
+  /** Safe, user-facing reason for a failed payment. */
+  error?: PaymentFailureError;
 }
 
 export interface PaymentStatusUpdate {

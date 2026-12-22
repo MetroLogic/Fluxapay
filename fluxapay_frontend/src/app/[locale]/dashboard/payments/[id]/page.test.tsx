@@ -65,6 +65,27 @@ describe("PaymentDetailsPage", () => {
     expect(notFound).toHaveBeenCalled();
   });
 
+  it("maps the structured failure error for failed payments", () => {
+    const payment = mapBackendPayment({
+      id: "pay_failed",
+      amount: 50,
+      currency: "USDC",
+      status: "failed",
+      merchantId: "merchant_1",
+      customer_email: "buyer@example.com",
+      createdAt: new Date().toISOString(),
+      error: {
+        code: "tx_insufficient_funds",
+        message: "The sender account does not have enough funds to complete this transaction.",
+      },
+    });
+
+    expect(payment.error).toEqual({
+      code: "tx_insufficient_funds",
+      message: "The sender account does not have enough funds to complete this transaction.",
+    });
+  });
+
   it("opens refunds tab when ?tab=refunds query parameter is present", async () => {
     mockSearchParams.get.mockImplementation((key: string) => {
       if (key === "tab") return "refunds";

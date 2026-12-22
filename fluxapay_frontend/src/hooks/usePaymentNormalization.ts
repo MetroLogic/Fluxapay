@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { Payment, PaymentStatus } from '@/types/payment';
+import type { Payment, PaymentFailureError, PaymentStatus } from '@/types/payment';
 
 /**
  * Payment statuses after which no further live updates are expected. Once a
@@ -85,6 +85,18 @@ function firstString(...values: unknown[]): string | undefined {
   return undefined;
 }
 
+function normalizePaymentError(value: unknown): PaymentFailureError | undefined {
+  if (typeof value === 'string') {
+    const message = value.trim();
+    return message ? { message } : undefined;
+  }
+  const record = asRecord(value);
+  const message = firstString(record.message, record.friendlyMessage, record.friendly_message);
+  const code = firstString(record.code, record.error_code);
+  if (!message) return undefined;
+  return code ? { code, message } : { message };
+}
+
 function normalizeHexColor(value: string | undefined): string | undefined {
   if (!value) return undefined;
   const color = value.trim();
@@ -148,6 +160,7 @@ export function normalizePaymentResponse(data: unknown): Payment {
     transactionHash:
       (raw.transactionHash as string | undefined) ??
       (raw.transaction_hash as string | undefined),
+    error: normalizePaymentError(raw.error),
   };
 }
 
@@ -156,6 +169,7 @@ export interface PaymentUpdate {
   status?: PaymentStatus;
   paidAmount?: number;
   address?: string;
+  error?: PaymentFailureError;
 }
 
 export interface UsePaymentNormalizationReturn {
@@ -194,7 +208,11 @@ export function usePaymentNormalization(): UsePaymentNormalizationReturn {
         typeof data.address === 'string' &&
         data.address !== '' &&
         prev.address !== data.address;
-      if (statusChanged || paidAmountChanged || addressChanged) {
+      const error = normalizePaymentError(data.error);
+      const errorChanged =
+        error !== undefined &&
+        (error.message !== prev.error?.message || error.code !== prev.error?.code);
+      if (statusChanged || paidAmountChanged || addressChanged || errorChanged) {
         if (addressChanged) {
           setDepositAddressUpdated(true);
         }
@@ -203,6 +221,7 @@ export function usePaymentNormalization(): UsePaymentNormalizationReturn {
           status: data.status ?? prev.status,
           ...(data.paidAmount !== undefined ? { paidAmount: data.paidAmount } : {}),
           ...(addressChanged ? { address: data.address as string } : {}),
+          ...(errorChanged ? { error } : {}),
         };
       }
       return prev;

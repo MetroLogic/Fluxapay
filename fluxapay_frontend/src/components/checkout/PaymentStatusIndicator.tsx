@@ -15,6 +15,8 @@ interface PaymentStatusIndicatorProps {
   /** Remaining amount for an underpaid payment (display only). */
   shortfall?: number;
   currency?: string;
+  /** Specific failure reason to show instead of the generic description. */
+  failureMessage?: string;
   className?: string;
 }
 
@@ -126,6 +128,7 @@ export function PaymentStatusIndicator({
   connectionType,
   shortfall,
   currency,
+  failureMessage,
   className = '',
 }: PaymentStatusIndicatorProps) {
   const t = useTranslations('payment');
@@ -134,11 +137,14 @@ export function PaymentStatusIndicator({
   const isAccent = visual.tone === 'accent';
 
   const title = t(visual.titleKey);
-  const description = t(visual.descriptionKey, {
-    amount: shortfall ?? 0,
-    currency: currency ?? '',
-    paidAmount: shortfall ?? 0,
-  });
+  const description =
+    stage === 'failed' && failureMessage
+      ? failureMessage
+      : t(visual.descriptionKey, {
+          amount: shortfall ?? 0,
+          currency: currency ?? '',
+          paidAmount: shortfall ?? 0,
+        });
   const announcement = t('checkout.statusAnnouncement', { status: title });
 
   const isLive = connectionType === 'websocket' || connectionType === 'sse';

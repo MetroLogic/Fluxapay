@@ -218,10 +218,16 @@ export default function CheckoutPage() {
         <div className="flex flex-1 items-center justify-center p-4" role="alert">
           <div className="w-full max-w-2xl rounded-2xl bg-white p-8 text-center shadow-xl">
             <div className="mb-6">
-              <PaymentStatusIndicator stage={stage} connectionType={connectionType} />
+              <PaymentStatusIndicator
+                stage={stage}
+                connectionType={connectionType}
+                failureMessage={payment.error?.message}
+              />
             </div>
             <h1 className="mb-4 text-3xl font-bold text-gray-900">{t('failed')}</h1>
-            <p className="mb-2 text-lg text-gray-600">{t('checkout.failedDescription')}</p>
+            {!payment.error?.message && (
+              <p className="mb-2 text-lg text-gray-600">{t('checkout.failedDescription')}</p>
+            )}
             <p className="mb-6 text-sm text-gray-500">{t('checkout.tryAgainOrSupport')}</p>
             <button
               onClick={() => window.location.reload()}

@@ -240,7 +240,7 @@ export default function CheckoutPage() {
               {t('failed')}
             </h1>
             <p className="mb-2 text-lg text-gray-600">
-              {t('checkout.failedDescription')}
+              {payment.error?.message || t('checkout.failedDescription')}
             </p>
             <p className="text-sm text-gray-500">
               {t('checkout.tryAgainOrSupport')}

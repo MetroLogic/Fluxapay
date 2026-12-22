@@ -46,6 +46,10 @@ export interface Payment {
   createdAt: string;
   depositAddress: string;
   txHash?: string;
+  error?: {
+    code?: string;
+    message: string;
+  };
   sweepStatus?: string;
   settlementLinkage?: unknown;
   stellarExpertUrl?: string;
