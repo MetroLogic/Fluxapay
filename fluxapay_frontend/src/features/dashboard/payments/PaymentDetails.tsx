@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Payment } from "./types";
+import type { Payment } from "./types";
 import { Badge } from "@/components/Badge";
 import {
   Copy,
@@ -453,7 +453,7 @@ export const PaymentDetails = ({
               <div>
                 <p className="text-sm font-medium">Payment Failed</p>
                 <p className="text-xs text-muted-foreground">
-                  Transaction was rejected or faulted
+                  {payment.error?.message || "Transaction was rejected or faulted"}
                 </p>
               </div>
             </div>

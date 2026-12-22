@@ -15,6 +15,10 @@ export interface BackendPayment {
   sweep_status?: string;
   settlement_linkage?: unknown;
   stellar_expert_url?: string;
+  error?: {
+    code?: string;
+    message?: string;
+  } | null;
 }
 
 export function mapBackendPayment(p: BackendPayment | null | undefined): Payment {
@@ -38,5 +42,14 @@ export function mapBackendPayment(p: BackendPayment | null | undefined): Payment
     sweepStatus: p.sweep_status,
     settlementLinkage: p.settlement_linkage,
     stellarExpertUrl: p.stellar_expert_url,
+    error:
+      p.error && typeof p.error.message === 'string' && p.error.message.trim() !== ''
+        ? {
+            ...(typeof p.error.code === 'string' && p.error.code.trim() !== ''
+              ? { code: p.error.code }
+              : {}),
+            message: p.error.message,
+          }
+        : undefined,
   };
 }

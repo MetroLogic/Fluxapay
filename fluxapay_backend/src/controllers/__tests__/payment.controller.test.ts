@@ -601,6 +601,72 @@ describe("buildPublicCheckoutDto — DTO shape and PII safety", () => {
     expect(typeof dto.amount).toBe("number");
     expect(dto.amount).toBe(99.99);
   });
+
+  it("surfaces a safe, descriptive error for failed payments without leaking raw internals", () => {
+    const dto = buildPublicCheckoutDto(
+      makeCheckoutPayment({
+        status: "failed",
+        verification_error:
+          'Transaction failed on-chain: {"result_codes":{"operations":["op_underfunded"]}} raw-secret',
+      }),
+    );
+
+    expect(dto.error).toEqual({
+      code: "op_underfunded",
+      message: "The account has insufficient funds for this operation.",
+    });
+    expect(JSON.stringify(dto)).not.toContain("raw-secret");
+    expect(JSON.stringify(dto)).not.toContain("verification_error");
+  });
+
+  it("does not attach an error for non-failed payments", () => {
+    const dto = buildPublicCheckoutDto(makeCheckoutPayment({ status: "pending" }));
+    expect(dto).not.toHaveProperty("error");
+  });
+});
+
+describe("getPaymentById controller - failed payment error", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("returns a user-friendly error alongside a failed payment", async () => {
+    prismaMock.payment.findFirst.mockResolvedValue({
+      id: "pay_failed",
+      merchantId: "merchant_1",
+      amount: 100,
+      currency: "USDC",
+      status: "failed",
+      customer_email: "buyer@example.com",
+      createdAt: new Date(),
+      verification_error:
+        'Transaction failed on-chain: {"result_codes":{"transaction":"tx_failed","operations":["op_no_trust"]}}',
+      merchant: { id: "merchant_1", name: "Merchant One" },
+    });
+
+    const req: any = {
+      merchantId: "merchant_1",
+      params: { id: "pay_failed" },
+    };
+    const res: any = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+
+    await getPaymentById(req, res);
+
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "pay_failed",
+        status: "failed",
+        error: {
+          code: "op_no_trust",
+          message: "The destination account does not have a trustline for this asset.",
+        },
+      }),
+    );
+    expect(res.json.mock.calls[0][0].error.message).not.toContain("result_codes");
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -21,7 +21,7 @@ import {
     parseExportDateBound,
     streamPaymentsCsv,
 } from "../services/paymentCsvExport.service";
-import { mapStellarError, StellarErrorMapping } from "../utils/stellar-error.util";
+import { resolvePaymentError, StellarErrorMapping } from "../utils/stellar-error.util";
 
 /**
  * Columns the payments list endpoint is allowed to sort by. Anything else forces
@@ -533,37 +533,21 @@ export const getPaymentById = async (req: Request, res: Response) => {
       return sendApiError(res, apiError(404, ErrorCode.PAYMENT_NOT_FOUND, "Payment not found"));
     }
 
-    // Surface a human-readable Stellar failure alongside the raw code so the
-    // dashboard can render a helpful message and support can debug (#stellar-errors).
-    let stellarError: StellarErrorMapping | null = null;
-    if (payment.status === PaymentStatus.FAILED || payment.status === "failed") {
-      const rawCode =
-        (payment as { stellar_error_code?: string | null }).stellar_error_code ??
-        (payment as { error_code?: string | null }).error_code ??
-        null;
-      stellarError = mapStellarError(rawCode);
-    }
+    // Surface a safe, human-readable failure alongside the payment so the
+    // dashboard can render a helpful message without leaking raw internals.
+    const stellarError: StellarErrorMapping | null = resolvePaymentError(
+      payment as Parameters<typeof resolvePaymentError>[0],
+    );
 
-    const responsePayload = {
+    const responseData = {
       ...payment,
+      stellar_expert_url: null,
       ...(stellarError && {
         error: {
           message: stellarError.friendlyMessage,
           code: stellarError.code,
         },
       }),
-    };
-
-    // Add explorer link if transaction_hash exists (not present in current Payment model).
-    const explorerBase = (process.env.STELLAR_HORIZON_URL || "").includes(
-      "testnet",
-    )
-      ? "https://stellar.expert/explorer/testnet/tx/"
-      : "https://stellar.expert/explorer/public/tx/";
-
-    const responseData = {
-      ...payment,
-      stellar_expert_url: null,
     };
 
     res.json(responseData);
@@ -595,12 +579,15 @@ export const getPaymentStatus = async (req: Request, res: Response) => {
         currency: true,
         stellar_address: true,
         expiration: true,
+        verification_error: true,
       },
     });
 
     if (!payment) {
       return sendApiError(res, apiError(404, ErrorCode.PAYMENT_NOT_FOUND, "Payment not found"));
     }
+
+    const failureError = resolvePaymentError(payment);
 
     // Return a minimal, PII-free DTO safe for unauthenticated callers.
     res.json({
@@ -610,6 +597,9 @@ export const getPaymentStatus = async (req: Request, res: Response) => {
       currency: payment.currency,
       address: payment.stellar_address,
       expiresAt: payment.expiration.toISOString(),
+      ...(failureError && {
+        error: { code: failureError.code, message: failureError.friendlyMessage },
+      }),
     });
   } catch (error: unknown) {
     console.error("Error fetching payment status:", error);
@@ -633,18 +623,32 @@ export const streamPaymentStatus = async (req: Request, res: Response) => {
   // Send initial status
   const payment = await prisma.payment.findUnique({
     where: { id: payment_id },
-    select: { status: true },
+    select: { status: true, verification_error: true },
   });
 
   if (payment) {
-    res.write(`data: ${JSON.stringify({ status: payment.status })}\n\n`);
+    const failureError = resolvePaymentError(payment);
+    res.write(
+      `data: ${JSON.stringify({
+        status: payment.status,
+        ...(failureError && {
+          error: { code: failureError.code, message: failureError.friendlyMessage },
+        }),
+      })}\n\n`,
+    );
   }
 
   // Listener for payment updates
   const onPaymentUpdate = (updatedPayment: any) => {
     if (updatedPayment.id === payment_id) {
+      const failureError = resolvePaymentError(updatedPayment);
       res.write(
-        `data: ${JSON.stringify({ status: updatedPayment.status })}\n\n`,
+        `data: ${JSON.stringify({
+          status: updatedPayment.status,
+          ...(failureError && {
+            error: { code: failureError.code, message: failureError.friendlyMessage },
+          }),
+        })}\n\n`,
       );
 
       if (isTerminalStatus(updatedPayment.status as PaymentStatus)) {
@@ -705,6 +709,11 @@ export interface PublicCheckoutDto {
   memo?: string;
   memoType?: "text" | "id" | "hash" | "return";
   memoRequired?: boolean;
+  /** Safe, user-facing failure reason for failed payments. */
+  error?: {
+    code: string;
+    message: string;
+  };
 }
 
 /**
@@ -723,6 +732,10 @@ export function buildPublicCheckoutDto(payment: {
   cancel_url: string | null;
   description: string | null;
   metadata: unknown;
+  stellar_error_code?: string | null;
+  error_code?: string | null;
+  verification_error?: string | null;
+  failure_reason?: string | null;
   merchant: {
     business_name: string;
     checkout_logo_url: string | null;
@@ -753,6 +766,14 @@ export function buildPublicCheckoutDto(payment: {
   if (meta.memo !== undefined) dto.memo = meta.memo;
   if (meta.memoType !== undefined) dto.memoType = meta.memoType;
   if (meta.memoRequired !== undefined) dto.memoRequired = meta.memoRequired;
+
+  const failureError = resolvePaymentError(payment);
+  if (failureError) {
+    dto.error = {
+      code: failureError.code,
+      message: failureError.friendlyMessage,
+    };
+  }
 
   return dto;
 }
@@ -793,12 +814,18 @@ export const getPublicCheckoutPaymentStatus = async (
     const id = String(req.params.id);
     const payment = await prisma.payment.findUnique({
       where: { id },
-      select: { status: true },
+      select: { status: true, verification_error: true },
     });
     if (!payment) {
       return sendApiError(res, apiError(404, ErrorCode.PAYMENT_NOT_FOUND, "Payment not found"));
     }
-    res.json({ status: payment.status });
+    const failureError = resolvePaymentError(payment);
+    res.json({
+      status: payment.status,
+      ...(failureError && {
+        error: { code: failureError.code, message: failureError.friendlyMessage },
+      }),
+    });
   } catch (error: unknown) {
     console.error("getPublicCheckoutPaymentStatus", error);
     return sendApiError(res, apiError(500, ErrorCode.PAYMENT_FETCH_FAILED, "Failed to load status"));
